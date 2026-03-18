@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Pixel Survivor: Manga Echoes (Standalone)</title>
+    <script src="https://cdn.jsdelivr.net/npm/nipplejs@0.10.1/dist/nipplejs.min.js"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;700;900&display=swap');
+
+        :root {
+            --bg: #09090b;
+            --card: #18181b;
+            --primary: #10b981;
+            --accent: #f59e0b;
+            --text: #f4f4f5;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            background-color: var(--bg);
+            color: var(--text);
+            font-family: 'Inter', sans-serif;
+            overflow: hidden;
+            width: 100vw;
+            height: 100vh;
+        }
+
+        #game-container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            background: #000;
+        }
+
+        .overlay {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            background: rgba(0, 0, 0, 0.85);
+            z-index: 100;
+            padding: 20px;
+            text-align: center;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        h1 {
+            font-size: 3.5rem;
+            font-weight: 900;
+            font-style: italic;
+            letter-spacing: -2px;
+            color: var(--primary);
+            margin-bottom: 2rem;
+            text-shadow: 0 0 20px rgba(16, 185, 129, 0.4);
+        }
+
+        .btn {
+            background: var(--primary);
+            color: white;
+            border: none;
+            padding: 15px 40px;
+            border-radius: 12px;
+            font-weight: bold;
+            font-size: 1.2rem;
+            cursor: pointer;
+            transition: transform 0.1s, background 0.2s;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .btn:active {
+            transform: scale(0.95);
+        }
+
+        .btn-secondary {
+            background: var(--card);
+            border: 2px solid #27272a;
+        }
+
+        .character-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 20px;
+            width: 100%;
+            max-width: 1000px;
+            margin-top: 20px;
+        }
+
+        .char-card {
+            background: var(--card);
+            border: 2px solid #27272a;
+            border-radius: 20px;
+            padding: 20px;
+            cursor: pointer;
+            transition: border-color 0.2s;
+        }
+
+        .char-card.selected {
+            border-color: var(--primary);
+        }
+
+        .char-portrait {
+            width: 100%;
+            aspect-ratio: 3/4;
+            background: #27272a;
+            border-radius: 12px;
+            margin-bottom: 15px;
+            object-fit: cover;
+        }
+
+        .skill-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            width: 100%;
+            max-width: 800px;
+        }
+
+        .skill-card {
+            background: var(--card);
+            border: 2px solid #27272a;
+            padding: 20px;
+            border-radius: 16px;
+            text-align: left;
+            cursor: pointer;
+        }
+
+        .skill-card:hover {
+            border-color: var(--primary);
+        }
+
+        #joystick-zone {
+            position: absolute;
+            bottom: 40px;
+            left: 40px;
+            width: 150px;
+            height: 150px;
+            z-index: 50;
+        }
+
+        .hud {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            padding: 20px;
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        #xp-bar-container {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 8px;
+            background: #18181b;
+        }
+
+        #xp-bar {
+            height: 100%;
+            background: #3b82f6;
+            width: 0%;
+            transition: width 0.3s;
+        }
+
+        .stats-top {
+            display: flex;
+            justify-content: space-between;
+            margin-top: 10px;
+            font-weight: bold;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.5);
+        }
+
+        .coins-display {
+            color: var(--accent);
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            margin-top: 10px;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <canvas id="gameCanvas"></canvas>
+    
+    <div id="xp-bar-container">
+        <div id="xp-bar"></div>
+    </div>
+
+    <div class="hud">
+        <div class="stats-top">
+            <div id="lvl-text">LVL 1</div>
+            <div id="timer-text">0:00</div>
+            <div id="kills-text">0 KILLS</div>
+        </div>
+    </div>
+
+    <!-- Main Menu -->
+    <div id="menu-view" class="overlay">
+        <h1>PIXEL SURVIVOR</h1>
+        <button class="btn" onclick="showSelect()">
+            <i data-lucide="play"></i> 開始遊戲
+        </button>
+        <div class="coins-display">
+            <i data-lucide="coins"></i> <span id="menu-coins">0</span>
+        </div>
+        <p style="margin-top: 20px; color: #71717a; font-size: 0.8rem;">PC: WASD 移動 | Mobile: 虛擬搖桿</p>
+    </div>
+
+    <!-- Character Select -->
+    <div id="select-view" class="overlay hidden">
+        <h2 style="font-size: 2rem; margin-bottom: 20px;">選擇角色</h2>
+        <div class="character-grid" id="char-list"></div>
+        <button class="btn btn-secondary" onclick="showMenu()" style="margin-top: 20px;">返回</button>
+    </div>
+
+    <!-- Level Up -->
+    <div id="levelup-view" class="overlay hidden">
+        <h2 style="font-size: 2.5rem; margin-bottom: 30px; color: var(--primary); font-style: italic;">LEVEL UP!</h2>
+        <div class="skill-grid" id="skill-options"></div>
+    </div>
+
+    <!-- Game Over -->
+    <div id="gameover-view" class="overlay hidden">
+        <h2 style="font-size: 4rem; color: #ef4444; font-weight: 900; font-style: italic;">GAME OVER</h2>
+        <p id="final-stats" style="margin-bottom: 30px; color: #a1a1aa;"></p>
+        <button class="btn" onclick="showMenu()">回到主選單</button>
+    </div>
+
+    <div id="joystick-zone"></div>
+</div>
+
+<script>
+    // --- Data ---
+    const CHARACTERS = [
+        { id: 'kaito', name: 'Kaito', title: 'Crimson Blade', hp: 120, speed: 3.5, portrait: 'https://picsum.photos/seed/kaito/400/600', cost: 0 },
+        { id: 'yumi', name: 'Yumi', title: 'Azure Archer', hp: 80, speed: 4.5, portrait: 'https://picsum.photos/seed/yumi/400/600', cost: 500 },
+        { id: 'ren', name: 'Ren', title: 'Shadow Weaver', hp: 90, speed: 4.0, portrait: 'https://picsum.photos/seed/ren/400/600', cost: 1200 }
+    ];
+
+    const SKILLS = [
+        { id: 'dmg', name: '力量強化', desc: '傷害提升 10%', type: 'passive' },
+        { id: 'spd', name: '急速', desc: '移動速度提升 10%', type: 'passive' },
+        { id: 'hp', name: '生命力', desc: '最大生命值 +20', type: 'passive' },
+        { id: 'fire', name: '火球術', desc: '發射追蹤火球', type: 'active' }
+    ];
+
+    // --- State ---
+    let coins = parseInt(localStorage.getItem('pixel_survivor_coins')) || 0;
+    let unlockedIds = JSON.parse(localStorage.getItem('pixel_survivor_unlocked')) || ['kaito'];
+    let gameActive = false;
+    let engine = null;
+
+    // --- UI Logic ---
+    function showMenu() {
+        document.querySelectorAll('.overlay').forEach(el => el.classList.add('hidden'));
+        document.getElementById('menu-view').classList.remove('hidden');
+        document.getElementById('menu-coins').innerText = coins;
+        lucide.createIcons();
+    }
+
+    function showSelect() {
+        document.querySelectorAll('.overlay').forEach(el => el.classList.add('hidden'));
+        const selectView = document.getElementById('select-view');
+        selectView.classList.remove('hidden');
+        
+        const list = document.getElementById('char-list');
+        list.innerHTML = '';
+        
+        CHARACTERS.forEach(char => {
+            const isUnlocked = unlockedIds.includes(char.id);
+            const card = document.createElement('div');
+            card.className = `char-card ${!isUnlocked ? 'locked' : ''}`;
+            card.innerHTML = `
+                <img src="${char.portrait}" class="char-portrait" style="${!isUnlocked ? 'filter: grayscale(1) opacity(0.5)' : ''}">
+                <h3 style="font-size: 1.5rem;">${char.name}</h3>
+                <p style="color: var(--primary); font-size: 0.8rem; margin-bottom: 10px;">${char.title}</p>
+                ${isUnlocked ? 
+                    `<button class="btn" style="width: 100%; padding: 10px;" onclick="startGame('${char.id}')">選擇</button>` : 
+                    `<button class="btn btn-secondary" style="width: 100%; padding: 10px;" onclick="unlockChar('${char.id}', ${char.cost})">解鎖 (${char.cost})</button>`
+                }
+            `;
+            list.appendChild(card);
+        });
+    }
+
+    function unlockChar(id, cost) {
+        if (coins >= cost) {
+            coins -= cost;
+            unlockedIds.push(id);
+            localStorage.setItem('pixel_survivor_coins', coins);
+            localStorage.setItem('pixel_survivor_unlocked', JSON.stringify(unlockedIds));
+            showSelect();
+        } else {
+            alert('金幣不足！');
+        }
+    }
+
+    function startGame(charId) {
+        const char = CHARACTERS.find(c => c.id === charId);
+        document.querySelectorAll('.overlay').forEach(el => el.classList.add('hidden'));
+        gameActive = true;
+        engine = new GameEngine(char);
+        engine.start();
+    }
+
+    // --- Game Engine ---
+    class GameEngine {
+        constructor(character) {
+            this.canvas = document.getElementById('gameCanvas');
+            this.ctx = this.canvas.getContext('2d');
+            this.character = character;
+            this.resize();
+            
+            this.player = {
+                x: this.canvas.width / 2,
+                y: this.canvas.height / 2,
+                radius: 15,
+                hp: character.hp,
+                maxHp: character.hp,
+                speed: character.speed,
+                damageMult: 1.0,
+                weapons: [{ id: 'basic', cooldown: 0.8, timer: 0 }]
+            };
+
+            this.enemies = [];
+            this.projectiles = [];
+            this.gems = [];
+            this.particles = [];
+            this.state = { score: 0, kills: 0, level: 1, xp: 0, nextLevelXp: 100, time: 0 };
+            this.keys = new Set();
+            this.joystickVector = { x: 0, y: 0 };
+            this.isPaused = false;
+            this.lastTime = 0;
+
+            this.initInput();
+        }
+
+        resize() {
+            this.canvas.width = window.innerWidth;
+            this.canvas.height = window.innerHeight;
+        }
+
+        initInput() {
+            window.onkeydown = (e) => this.keys.add(e.code);
+            window.onkeyup = (e) => this.keys.delete(e.code);
+            window.onresize = () => this.resize();
+
+            if (window.nippleManager) window.nippleManager.destroy();
+            window.nippleManager = nipplejs.create({
+                zone: document.getElementById('joystick-zone'),
+                mode: 'static',
+                position: { left: '75px', bottom: '75px' },
+                color: '#10b981',
+                size: 100
+            });
+
+            window.nippleManager.on('move', (evt, data) => {
+                if (data.vector) this.joystickVector = { x: data.vector.x, y: -data.vector.y };
+            });
+            window.nippleManager.on('end', () => {
+                this.joystickVector = { x: 0, y: 0 };
+            });
+        }
+
+        start() {
+            this.lastTime = performance.now();
+            requestAnimationFrame(this.loop.bind(this));
+        }
+
+        loop(timestamp) {
+            if (!gameActive) return;
+            const dt = (timestamp - this.lastTime) / 1000;
+            this.lastTime = timestamp;
+
+            if (!this.isPaused) {
+                this.update(dt);
+                this.draw();
+            }
+            requestAnimationFrame(this.loop.bind(this));
+        }
+
+        update(dt) {
+            this.state.time += dt;
+
+            // Movement
+            let dx = this.joystickVector.x;
+            let dy = this.joystickVector.y;
+            if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) dy -= 1;
+            if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) dy += 1;
+            if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) dx -= 1;
+            if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) dx += 1;
+
+            if (dx !== 0 || dy !== 0) {
+                const len = Math.sqrt(dx*dx + dy*dy);
+                this.player.x += (dx/len) * this.player.speed * 60 * dt;
+                this.player.y += (dy/len) * this.player.speed * 60 * dt;
+            }
+
+            // Boundary
+            this.player.x = Math.max(this.player.radius, Math.min(this.canvas.width - this.player.radius, this.player.x));
+            this.player.y = Math.max(this.player.radius, Math.min(this.canvas.height - this.player.radius, this.player.y));
+
+            // Weapons
+            this.player.weapons.forEach(w => {
+                w.timer -= dt;
+                if (w.timer <= 0) {
+                    this.fireWeapon(w);
+                    w.timer = w.cooldown;
+                }
+            });
+
+            // Projectiles
+            this.projectiles.forEach((p, i) => {
+                p.x += p.vx;
+                p.y += p.vy;
+                p.life -= dt;
+                if (p.life <= 0) this.projectiles.splice(i, 1);
+                
+                this.enemies.forEach((e, ei) => {
+                    const dist = Math.hypot(p.x - e.x, p.y - e.y);
+                    if (dist < p.radius + e.radius) {
+                        e.hp -= p.dmg * this.player.damageMult;
+                        this.projectiles.splice(i, 1);
+                        if (e.hp <= 0) {
+                            this.spawnGem(e.x, e.y);
+                            this.enemies.splice(ei, 1);
+                            this.state.kills++;
+                            this.state.score += 10;
+                        }
+                    }
+                });
+            });
+
+            // Enemies
+            if (Math.random() < 0.03 + (this.state.time / 1000)) this.spawnEnemy();
+            this.enemies.forEach((e, i) => {
+                const dx = this.player.x - e.x;
+                const dy = this.player.y - e.y;
+                const dist = Math.hypot(dx, dy);
+                e.x += (dx/dist) * e.speed * 60 * dt;
+                e.y += (dy/dist) * e.speed * 60 * dt;
+
+                if (dist < this.player.radius + e.radius) {
+                    this.player.hp -= e.dmg * dt;
+                    if (this.player.hp <= 0) this.gameOver();
+                }
+            });
+
+            // Gems
+            this.gems.forEach((g, i) => {
+                const dx = this.player.x - g.x;
+                const dy = this.player.y - g.y;
+                const dist = Math.hypot(dx, dy);
+                if (dist < 100) {
+                    g.x += (dx/dist) * 10;
+                    g.y += (dy/dist) * 10;
+                }
+                if (dist < this.player.radius + g.radius) {
+                    this.state.xp += g.val;
+                    this.gems.splice(i, 1);
+                    if (this.state.xp >= this.state.nextLevelXp) this.levelUp();
+                }
+            });
+
+            this.updateHUD();
+        }
+
+        fireWeapon(w) {
+            let target = null;
+            let minDist = Infinity;
+            this.enemies.forEach(e => {
+                const d = Math.hypot(this.player.x - e.x, this.player.y - e.y);
+                if (d < minDist) { minDist = d; target = e; }
+            });
+
+            if (target) {
+                const dx = target.x - this.player.x;
+                const dy = target.y - this.player.y;
+                const angle = Math.atan2(dy, dx);
+                this.projectiles.push({
+                    x: this.player.x, y: this.player.y,
+                    vx: Math.cos(angle) * 10, vy: Math.sin(angle) * 10,
+                    radius: 5, dmg: 40, life: 2, color: w.id === 'fire' ? '#f97316' : '#fff'
+                });
+            }
+        }
+
+        spawnEnemy() {
+            const side = Math.floor(Math.random() * 4);
+            let x, y;
+            if (side === 0) { x = Math.random() * this.canvas.width; y = -50; }
+            else if (side === 1) { x = this.canvas.width + 50; y = Math.random() * this.canvas.height; }
+            else if (side === 2) { x = Math.random() * this.canvas.width; y = this.canvas.height + 50; }
+            else { x = -50; y = Math.random() * this.canvas.height; }
+
+            this.enemies.push({
+                x, y, radius: 12, hp: 20 + (this.state.level * 5),
+                speed: 1.2 + (this.state.level * 0.05), dmg: 10, color: '#ef4444'
+            });
+        }
+
+        spawnGem(x, y) {
+            this.gems.push({ x, y, radius: 4, val: 25, color: '#3b82f6' });
+        }
+
+        levelUp() {
+            this.isPaused = true;
+            this.state.level++;
+            this.state.xp = 0;
+            this.state.nextLevelXp = Math.floor(this.state.nextLevelXp * 1.3);
+            
+            const options = SKILLS.sort(() => Math.random() - 0.5).slice(0, 3);
+            const view = document.getElementById('levelup-view');
+            const grid = document.getElementById('skill-options');
+            grid.innerHTML = '';
+            
+            options.forEach(s => {
+                const card = document.createElement('div');
+                card.className = 'skill-card';
+                card.innerHTML = `<h3>${s.name}</h3><p style="color: #a1a1aa; font-size: 0.8rem;">${s.desc}</p>`;
+                card.onclick = () => {
+                    this.applySkill(s);
+                    view.classList.add('hidden');
+                    this.isPaused = false;
+                };
+                grid.appendChild(card);
+            });
+            view.classList.remove('hidden');
+        }
+
+        applySkill(s) {
+            if (s.id === 'dmg') this.player.damageMult += 0.2;
+            if (s.id === 'spd') this.player.speed += 0.4;
+            if (s.id === 'hp') { this.player.maxHp += 20; this.player.hp += 20; }
+            if (s.id === 'fire') this.player.weapons.push({ id: 'fire', cooldown: 1.5, timer: 0 });
+        }
+
+        updateHUD() {
+            document.getElementById('xp-bar').style.width = `${(this.state.xp / this.state.nextLevelXp) * 100}%`;
+            document.getElementById('lvl-text').innerText = `LVL ${this.state.level}`;
+            document.getElementById('kills-text').innerText = `${this.state.kills} KILLS`;
+            const min = Math.floor(this.state.time / 60);
+            const sec = Math.floor(this.state.time % 60);
+            document.getElementById('timer-text').innerText = `${min}:${sec.toString().padStart(2, '0')}`;
+        }
+
+        draw() {
+            this.ctx.fillStyle = '#09090b';
+            this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+
+            // Grid
+            this.ctx.strokeStyle = '#18181b';
+            for(let x=0; x<this.canvas.width; x+=50) {
+                this.ctx.beginPath(); this.ctx.moveTo(x,0); this.ctx.lineTo(x,this.canvas.height); this.ctx.stroke();
+            }
+            for(let y=0; y<this.canvas.height; y+=50) {
+                this.ctx.beginPath(); this.ctx.moveTo(0,y); this.ctx.lineTo(this.canvas.width,y); this.ctx.stroke();
+            }
+
+            this.gems.forEach(g => {
+                this.ctx.fillStyle = g.color;
+                this.ctx.beginPath(); this.ctx.arc(g.x, g.y, g.radius, 0, Math.PI*2); this.ctx.fill();
+            });
+
+            this.projectiles.forEach(p => {
+                this.ctx.fillStyle = p.color;
+                this.ctx.beginPath(); this.ctx.arc(p.x, p.y, p.radius, 0, Math.PI*2); this.ctx.fill();
+            });
+
+            this.enemies.forEach(e => {
+                this.ctx.fillStyle = e.color;
+                this.ctx.beginPath(); this.ctx.arc(e.x, e.y, e.radius, 0, Math.PI*2); this.ctx.fill();
+            });
+
+            // Player
+            this.ctx.fillStyle = '#10b981';
+            this.ctx.beginPath(); this.ctx.arc(this.player.x, this.player.y, this.player.radius, 0, Math.PI*2); this.ctx.fill();
+            
+            // HP Bar
+            const bw = 40, bh = 4;
+            this.ctx.fillStyle = '#3f3f46';
+            this.ctx.fillRect(this.player.x - bw/2, this.player.y + 25, bw, bh);
+            this.ctx.fillStyle = '#ef4444';
+            this.ctx.fillRect(this.player.x - bw/2, this.player.y + 25, bw * (this.player.hp/this.player.maxHp), bh);
+        }
+
+        gameOver() {
+            gameActive = false;
+            const earned = Math.floor(this.state.score / 10);
+            coins += earned;
+            localStorage.setItem('pixel_survivor_coins', coins);
+            
+            document.getElementById('gameover-view').classList.remove('hidden');
+            document.getElementById('final-stats').innerText = `你擊敗了 ${this.state.kills} 個敵人，獲得了 ${earned} 枚金幣！`;
+            if (window.nippleManager) window.nippleManager.destroy();
+        }
+    }
+
+    // Init
+    showMenu();
+</script>
+
+</body>
+</html>
